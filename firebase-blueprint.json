@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile containing PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "displayName": { "type": "string", "maxLength": 50 },
+        "email": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "updatedAt"]
+    },
+    "JoinedRoom": {
+      "title": "JoinedRoom",
+      "description": "Index of rooms the user has joined.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomName", "joinedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Shared calendar room accessible only by verified members.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "joinKeyHash": { "type": "string", "format": "byte" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "joinKeyHash", "createdAt", "updatedAt"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Member profile inside a shared calendar room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "joinKey": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "nickname": { "type": "string", "maxLength": 24 },
+        "avatarFileId": { "type": "string", "maxLength": 128 },
+        "birthdayMonth": { "type": "integer" },
+        "birthdayDay": { "type": "integer" },
+        "colorId": { "type": "string", "maxLength": 6 },
+        "colorHex": { "type": "string", "maxLength": 7 },
+        "profileCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "roomId",
+        "joinKey",
+        "role",
+        "nickname",
+        "avatarFileId",
+        "birthdayMonth",
+        "birthdayDay",
+        "colorId",
+        "colorHex",
+        "profileCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ColorClaim": {
+      "title": "ColorClaim",
+      "description": "Exclusive lock document ensuring one member per symbolic hex color.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "colorId": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9A-F]{6}$" },
+        "colorHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "colorId", "colorHex", "updatedAt"]
+    },
+    "DailyFortune": {
+      "title": "DailyFortune",
+      "description": "User's once-per-day fortune result keyed by Asia/Seoul YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "fortuneIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "fortuneIndex", "createdAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Shared calendar event belonging to a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^(\\d{2}:\\d{2})?$" },
+        "description": { "type": "string", "maxLength": 500 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorNickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "authorColorHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "date",
+        "title",
+        "time",
+        "description",
+        "authorId",
+        "authorNickname",
+        "authorColorHex",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DayMemo": {
+      "title": "DayMemo",
+      "description": "Daily shared memo note on a specific date.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorNickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "authorColorHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "date",
+        "content",
+        "authorId",
+        "authorNickname",
+        "authorColorHex",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DayReaction": {
+      "title": "DayReaction",
+      "description": "Emoji reaction by a member on a specific date.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "emoji": { "type": "string", "enum": ["heart", "smile", "party", "thumbsup", "star", "coffee"] },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "date", "emoji", "uid", "updatedAt"]
+    },
+    "MemberStory": {
+      "title": "MemberStory",
+      "description": "24-hour ephemeral image story compressed under 700KB stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorNickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "authorColorHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "imageDataUrl": { "type": "string", "minLength": 32, "maxLength": 716800, "pattern": "^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "authorId", "authorNickname", "authorColorHex", "imageDataUrl", "createdAt"]
+    },
+    "StoryView": {
+      "title": "StoryView",
+      "description": "Tracks whether a member has viewed a story.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "storyId", "uid", "viewedAt"]
+    },
+    "MemberBubble": {
+      "title": "MemberBubble",
+      "description": "Member profile speech bubble with <=30 char text, emoji, and optional YouTube video ID.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "text": { "type": "string", "maxLength": 40 },
+        "emoji": { "type": "string", "maxLength": 12 },
+        "youtubeVideoId": { "type": "string", "maxLength": 11, "pattern": "^([a-zA-Z0-9_-]{11})?$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "uid", "text", "emoji", "youtubeVideoId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile with PII (email). Strictly owner-only."
+    },
+    "/users/{userId}/joinedRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/JoinedRoom" },
+      "description": "User's joined room index. Strictly owner-only."
+    },
+    "/users/{userId}/fortunes/{dateStr}": {
+      "schema": { "$ref": "#/entities/DailyFortune" },
+      "description": "User's immutable once-per-day fortune record keyed by Asia/Seoul YYYY-MM-DD."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Room metadata and SHA-256 joinKeyHash. Readable only by room members."
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Room member profiles. Creation requires valid joinKey matching room joinKeyHash."
+    },
+    "/rooms/{roomId}/colorClaims/{colorId}": {
+      "schema": { "$ref": "#/entities/ColorClaim" },
+      "description": "Atomic free-hex symbolic color claim lock per room."
+    },
+    "/rooms/{roomId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Shared calendar events inside a room."
+    },
+    "/rooms/{roomId}/memos/{memoId}": {
+      "schema": { "$ref": "#/entities/DayMemo" },
+      "description": "Shared date memos inside a room."
+    },
+    "/rooms/{roomId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/DayReaction" },
+      "description": "Member emoji reactions per date inside a room."
+    },
+    "/rooms/{roomId}/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/MemberStory" },
+      "description": "Ephemeral 24-hour member photo stories (<700KB)."
+    },
+    "/rooms/{roomId}/storyViews/{viewId}": {
+      "schema": { "$ref": "#/entities/StoryView" },
+      "description": "Tracks member read status on stories."
+    },
+    "/rooms/{roomId}/bubbles/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberBubble" },
+      "description": "Member profile speech bubbles."
+    }
+  }
+}

@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Gowun Dodum", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: "Gowun Batang", Georgia, serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #eff5fc;
+    color: #192a51;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-heading {
+    font-family: var(--font-display);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-body {
+  font-family: var(--font-sans);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 1.4s swinging pendulum animation for 액막이 명태걸이 */
+@keyframes pollack-swing {
+  0% {
+    transform: rotate(0deg);
+  }
+  12% {
+    transform: rotate(-16deg);
+  }
+  26% {
+    transform: rotate(15deg);
+  }
+  42% {
+    transform: rotate(-12deg);
+  }
+  58% {
+    transform: rotate(9deg);
+  }
+  74% {
+    transform: rotate(-5deg);
+  }
+  88% {
+    transform: rotate(2.5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-pollack-swing {
+  transform-origin: top center;
+  animation: pollack-swing 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
