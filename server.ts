@@ -59,6 +59,7 @@ interface RoomStore {
 }
 
 const FIXED_INVITE_CODE = '0116';
+const DEFAULT_ROOM_NAME = '선장혜제나';
 const FIXED_INVITE_CODE_HASH = crypto
   .createHash('sha256')
   .update(FIXED_INVITE_CODE, 'utf8')
@@ -77,6 +78,10 @@ function loadStore(): RoomStore {
       if (room.inviteCode !== FIXED_INVITE_CODE || room.inviteCodeHash !== FIXED_INVITE_CODE_HASH) {
         room.inviteCode = FIXED_INVITE_CODE;
         room.inviteCodeHash = FIXED_INVITE_CODE_HASH;
+        migrated = true;
+      }
+      if (!room.roomName || room.roomName === '우리 달력' || room.roomName === '우리달력' || room.roomName === '공유 달력') {
+        room.roomName = DEFAULT_ROOM_NAME;
         migrated = true;
       }
     }
@@ -541,7 +546,7 @@ async function startServer(): Promise<void> {
       const joinKeyHashBase64 = hashSha256Base64(joinKey);
       const createdRoom: StoredRoomRecord = {
         roomId,
-        roomName: '우리 달력',
+        roomName: DEFAULT_ROOM_NAME,
         inviteCode: FIXED_INVITE_CODE,
         inviteCodeHash: FIXED_INVITE_CODE_HASH,
         joinKey,

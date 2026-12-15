@@ -22,7 +22,7 @@ export function RoomEntryScreen({
 }: RoomEntryScreenProps) {
   const [tab, setTab] = useState<'join' | 'create'>('join');
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
-  const [roomName, setRoomName] = useState('');
+  const [roomName, setRoomName] = useState('선장혜제나');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -89,7 +89,7 @@ export function RoomEntryScreen({
         <div className="w-full max-w-[380px] bg-[#EFF5FC] rounded-t-[180px] rounded-b-[28px] p-1.5 border border-[#8CA3C7] shadow-2xl">
           <div className="rounded-t-[174px] rounded-b-[22px] border border-[#B8CBE6] px-6 sm:px-8 pt-14 pb-8 flex flex-col items-center">
             <h1 className="font-display text-[32px] font-bold tracking-tight text-[#192A51] mb-2.5 text-center">
-              우리 달력
+              CHOI Family
             </h1>
             <p className="text-sm text-[#4F6383] leading-relaxed text-center mb-7">
               초대받은 사람만 들어오는
@@ -181,7 +181,7 @@ export function RoomEntryScreen({
                     maxLength={40}
                     value={roomName}
                     onChange={(e) => setRoomName(e.target.value)}
-                    placeholder="예: 우리 가족 사랑방"
+                    placeholder="선장혜제나"
                     className="w-full min-h-[48px] px-4 rounded-2xl border border-[#7D93B8] bg-white text-center text-sm text-[#192A51] placeholder:text-[#98AAC6] focus:outline-none focus:ring-2 focus:ring-[#192A51]/20 focus:border-[#192A51]"
                   />
                 </div>

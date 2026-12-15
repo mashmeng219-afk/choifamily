@@ -7,7 +7,9 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   Timestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { AnimatePresence } from 'motion/react';
@@ -140,6 +142,19 @@ export function CalendarWorkspace({
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as { name: string; ownerId: string };
+          const legacyNames = ['우리 달력', '우리달력', '공유 달력'];
+          if (legacyNames.includes(data.name)) {
+            if (data.ownerId === user.uid) {
+              void updateDoc(doc(db, 'rooms', roomId), {
+                name: '선장혜제나',
+                updatedAt: serverTimestamp(),
+              }).catch(() => undefined);
+            }
+            void updateDoc(doc(db, 'users', user.uid, 'joinedRooms', roomId), {
+              roomName: '선장혜제나',
+              joinedAt: serverTimestamp(),
+            }).catch(() => undefined);
+          }
           setRoomDoc({ id: snap.id, name: data.name, ownerId: data.ownerId });
         }
       },
@@ -663,33 +678,33 @@ export function CalendarWorkspace({
           <div>
             {/* Top Month & Actions Header */}
             <header className="flex items-center justify-between gap-2 pb-4">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#192A51] tabular-nums whitespace-nowrap">
-                  {viewYear}년 {viewMonth}월
-                </h1>
-                <div className="flex items-center gap-0.5 ml-1">
-                  <button
-                    type="button"
-                    onClick={goToPrevMonth}
-                    aria-label="이전 달"
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-[#5B6E8C] hover:text-[#192A51] hover:bg-[#DFEAFA] cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={goToNextMonth}
-                    aria-label="다음 달"
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-[#5B6E8C] hover:text-[#192A51] hover:bg-[#DFEAFA] cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[#5B6E8C] truncate mb-0.5">
+                  {roomDoc?.name || '선장혜제나'}
                 </div>
-                {roomDoc?.name && (
-                  <span className="hidden md:inline-block ml-2 text-xs text-[#5B6E8C] truncate max-w-[160px]">
-                    · {roomDoc.name}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  <h1 className="font-display text-xl sm:text-2xl font-bold text-[#192A51] tabular-nums whitespace-nowrap">
+                    {viewYear}년 {viewMonth}월
+                  </h1>
+                  <div className="flex items-center gap-0.5 ml-0.5">
+                    <button
+                      type="button"
+                      onClick={goToPrevMonth}
+                      aria-label="이전 달"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-[#5B6E8C] hover:text-[#192A51] hover:bg-[#DFEAFA] cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={goToNextMonth}
+                      aria-label="다음 달"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-[#5B6E8C] hover:text-[#192A51] hover:bg-[#DFEAFA] cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">

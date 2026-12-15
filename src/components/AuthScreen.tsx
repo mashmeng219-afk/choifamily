@@ -45,7 +45,7 @@ export function AuthScreen({ pendingInviteCode }: AuthScreenProps) {
           {/* Inner Hairline Arch Frame */}
           <div className="rounded-t-[174px] rounded-b-[22px] border border-[#B8CBE6] px-6 sm:px-8 pt-16 pb-9 flex flex-col items-center text-center">
             <h1 className="font-display text-[32px] font-bold tracking-tight text-[#192A51] mb-3">
-              우리 달력
+              CHOI Family
             </h1>
             <p className="text-sm text-[#4F6383] leading-relaxed mb-8">
               초대받은 사람만 들어오는

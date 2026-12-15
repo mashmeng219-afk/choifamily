@@ -48,7 +48,7 @@ function AppContent() {
       (snap) => {
         const rooms = snap.docs.map((d) => {
           const data = d.data() as { roomId: string; roomName: string };
-          return { roomId: data.roomId || d.id, roomName: data.roomName || '공유 달력' };
+          return { roomId: data.roomId || d.id, roomName: data.roomName || '선장혜제나' };
         });
         setJoinedRooms(rooms);
       },
