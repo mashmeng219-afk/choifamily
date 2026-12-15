@@ -1,6 +1,5 @@
 import type { User } from 'firebase/auth';
 import {
-  Bytes,
   collection,
   deleteDoc,
   doc,
@@ -15,26 +14,57 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
-  apiAckDeletedStory,
-  apiCleanupRoomStories,
-  apiCreateRoom,
-  apiGlobalCleanupStories,
-  apiRegisterStory,
-  apiVerifyInvite,
-} from './api';
-import {
   findSimilarUsedColor,
   hexToColorClaimId,
   normalizeHex,
   type UsedColorEntry,
 } from './colorUtils';
-import { VALIDATION, type ReactionEmojiKey } from './constants';
+import {
+  DEFAULT_ROOM_NAME,
+  FIXED_INVITE_CODE,
+  LEGACY_ROOM_NAMES,
+  VALIDATION,
+  type ReactionEmojiKey,
+} from './constants';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { DailyFortuneRecord } from './types';
 import { extractYoutubeVideoId } from './youtube';
 
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const TRACKED_ROOMS_STORAGE_KEY = 'choi_tracked_story_rooms';
+const STORY_QUEUE_PREFIX = 'choi_story_queue_';
+
 function sanitizeStr(value: string, maxLen: number): string {
   return value.trim().slice(0, maxLen);
+}
+
+export function normalizeInviteCode(raw: string): string {
+  return raw.replace(/[\s-]+/g, '').toUpperCase();
+}
+
+function generateRoomId(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `rm_${hex}`;
+}
+
+export async function sha256Hex(value: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(value);
+    const digest = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  throw new Error('보안 해시 기능을 사용할 수 없는 브라우저 환경입니다.');
+}
+
+function requireVerifiedUser(user: User): void {
+  if (!user.uid) {
+    throw new Error('로그인이 필요합니다.');
+  }
+  if (!user.emailVerified) {
+    throw new Error('이메일 인증이 완료된 Google 계정만 사용할 수 있습니다.');
+  }
 }
 
 export async function syncUserProfile(user: User): Promise<void> {
@@ -64,23 +94,42 @@ export async function createRoomAndJoin(
   user: User,
   rawRoomName: string,
 ): Promise<{ roomId: string; inviteCode: string }> {
-  const cleanName = sanitizeStr(rawRoomName, VALIDATION.ROOM_NAME_MAX);
-  if (!cleanName) {
-    throw new Error('방 이름을 입력해 주세요.');
+  requireVerifiedUser(user);
+  const cleanName = sanitizeStr(rawRoomName, VALIDATION.ROOM_NAME_MAX) || DEFAULT_ROOM_NAME;
+  const inviteCode = FIXED_INVITE_CODE;
+  const codeHash = await sha256Hex(inviteCode);
+
+  const inviteIndexRef = doc(db, 'inviteCodes', codeHash);
+  let existingIndexOwnerId: string | null = null;
+  let indexExists = false;
+
+  try {
+    const indexSnap = await getDoc(inviteIndexRef);
+    if (indexSnap.exists()) {
+      indexExists = true;
+      const data = indexSnap.data() as { ownerId?: string };
+      existingIndexOwnerId = data.ownerId || null;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `inviteCodes/${codeHash}`);
   }
 
-  const created = await apiCreateRoom(cleanName);
-  const { roomId, roomName, inviteCode, joinKey, joinKeyHashBase64 } = created;
+  if (indexExists && existingIndexOwnerId && existingIndexOwnerId !== user.uid) {
+    throw new Error(
+      `이미 초대 코드 ${FIXED_INVITE_CODE}으로 열린 달력 방이 있습니다. '초대 코드 입력'에서 ${FIXED_INVITE_CODE}을 입력해 함께 입장해 주세요.`,
+    );
+  }
 
+  const roomId = generateRoomId();
   const batch = writeBatch(db);
   const roomRef = doc(db, 'rooms', roomId);
   const memberRef = doc(db, 'rooms', roomId, 'members', user.uid);
   const joinedRef = doc(db, 'users', user.uid, 'joinedRooms', roomId);
 
   batch.set(roomRef, {
-    name: roomName,
+    name: cleanName,
     ownerId: user.uid,
-    joinKeyHash: Bytes.fromBase64String(joinKeyHashBase64),
+    inviteCode,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -88,10 +137,11 @@ export async function createRoomAndJoin(
   batch.set(memberRef, {
     uid: user.uid,
     roomId,
-    joinKey,
+    inviteCode,
     role: 'owner',
     nickname: '',
     avatarFileId: '',
+    avatarDataUrl: '',
     birthdayMonth: 1,
     birthdayDay: 1,
     colorId: '',
@@ -103,9 +153,23 @@ export async function createRoomAndJoin(
 
   batch.set(joinedRef, {
     roomId,
-    roomName,
+    roomName: cleanName,
     joinedAt: serverTimestamp(),
   });
+
+  if (indexExists) {
+    batch.update(inviteIndexRef, {
+      roomId,
+      roomName: cleanName,
+    });
+  } else {
+    batch.set(inviteIndexRef, {
+      roomId,
+      roomName: cleanName,
+      ownerId: user.uid,
+      createdAt: serverTimestamp(),
+    });
+  }
 
   try {
     await batch.commit();
@@ -117,29 +181,75 @@ export async function createRoomAndJoin(
 }
 
 export async function verifyInviteAndJoinRoom(user: User, rawCode: string): Promise<string> {
-  const verified = await apiVerifyInvite(rawCode);
-  const { roomId, roomName, joinKey, joinKeyHashBase64, bootstrapRoom } = verified;
+  requireVerifiedUser(user);
+  const normalized = normalizeInviteCode(rawCode);
+  if (!VALIDATION.INVITE_CODE_PATTERN.test(normalized)) {
+    throw new Error('초대 코드 형식이 올바르지 않습니다. 영문 또는 숫자 4자리 이상을 입력해 주세요.');
+  }
 
-  const roomRef = doc(db, 'rooms', roomId);
-  const memberRef = doc(db, 'rooms', roomId, 'members', user.uid);
-  const joinedRef = doc(db, 'users', user.uid, 'joinedRooms', roomId);
+  const codeHash = await sha256Hex(normalized);
+  const inviteIndexRef = doc(db, 'inviteCodes', codeHash);
 
-  if (bootstrapRoom && joinKeyHashBase64) {
+  let matchedRoomId: string | null = null;
+  let matchedRoomName = DEFAULT_ROOM_NAME;
+
+  try {
+    const indexSnap = await getDoc(inviteIndexRef);
+    if (indexSnap.exists()) {
+      const data = indexSnap.data() as { roomId?: string; roomName?: string };
+      if (data.roomId && VALIDATION.ID_PATTERN.test(data.roomId)) {
+        matchedRoomId = data.roomId;
+        matchedRoomName = data.roomName || DEFAULT_ROOM_NAME;
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `inviteCodes/${codeHash}`);
+  }
+
+  // If fixed invite code 0116 has no index doc yet: check existing joined rooms or bootstrap one
+  if (!matchedRoomId && normalized === FIXED_INVITE_CODE) {
+    try {
+      const existingJoinedSnap = await getDocs(
+        query(collection(db, 'users', user.uid, 'joinedRooms'), limit(5)),
+      );
+      if (!existingJoinedSnap.empty) {
+        const firstJoined = existingJoinedSnap.docs[0];
+        const joinedData = firstJoined.data() as { roomId?: string; roomName?: string };
+        const existingRoomId = joinedData.roomId || firstJoined.id;
+        const roomSnap = await getDoc(doc(db, 'rooms', existingRoomId));
+        if (roomSnap.exists()) {
+          const roomData = roomSnap.data() as { name?: string; ownerId?: string; inviteCode?: string };
+          if (roomData.ownerId === user.uid) {
+            await ensureRoomInviteMetadata(existingRoomId, user.uid, {
+              name: roomData.name || joinedData.roomName || DEFAULT_ROOM_NAME,
+              ownerId: roomData.ownerId,
+              inviteCode: roomData.inviteCode,
+            });
+          }
+          return existingRoomId;
+        }
+      }
+    } catch {
+      // Fall through to bootstrap if no existing room was accessible
+    }
+
+    const roomId = generateRoomId();
     const batch = writeBatch(db);
-    batch.set(roomRef, {
-      name: roomName,
+    batch.set(doc(db, 'rooms', roomId), {
+      name: DEFAULT_ROOM_NAME,
       ownerId: user.uid,
-      joinKeyHash: Bytes.fromBase64String(joinKeyHashBase64),
+      inviteCode: FIXED_INVITE_CODE,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    batch.set(memberRef, {
+    batch.set(doc(db, 'rooms', roomId, 'members', user.uid), {
       uid: user.uid,
       roomId,
-      joinKey,
+      inviteCode: FIXED_INVITE_CODE,
       role: 'owner',
       nickname: '',
       avatarFileId: '',
+      avatarDataUrl: '',
       birthdayMonth: 1,
       birthdayDay: 1,
       colorId: '',
@@ -148,11 +258,18 @@ export async function verifyInviteAndJoinRoom(user: User, rawCode: string): Prom
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    batch.set(joinedRef, {
+    batch.set(doc(db, 'users', user.uid, 'joinedRooms', roomId), {
       roomId,
-      roomName,
+      roomName: DEFAULT_ROOM_NAME,
       joinedAt: serverTimestamp(),
     });
+    batch.set(inviteIndexRef, {
+      roomId,
+      roomName: DEFAULT_ROOM_NAME,
+      ownerId: user.uid,
+      createdAt: serverTimestamp(),
+    });
+
     try {
       await batch.commit();
     } catch (error) {
@@ -161,23 +278,31 @@ export async function verifyInviteAndJoinRoom(user: User, rawCode: string): Prom
     return roomId;
   }
 
+  if (!matchedRoomId) {
+    throw new Error('유효하지 않은 초대 코드입니다. 코드를 다시 확인해 주세요.');
+  }
+
+  const memberRef = doc(db, 'rooms', matchedRoomId, 'members', user.uid);
+  const joinedRef = doc(db, 'users', user.uid, 'joinedRooms', matchedRoomId);
+
   let alreadyMember = false;
   try {
     const existingMember = await getDoc(memberRef);
     alreadyMember = existingMember.exists();
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `rooms/${roomId}/members/${user.uid}`);
+    handleFirestoreError(error, OperationType.GET, `rooms/${matchedRoomId}/members/${user.uid}`);
   }
 
   if (!alreadyMember) {
     const batch = writeBatch(db);
     batch.set(memberRef, {
       uid: user.uid,
-      roomId,
-      joinKey,
+      roomId: matchedRoomId,
+      inviteCode: normalized,
       role: 'member',
       nickname: '',
       avatarFileId: '',
+      avatarDataUrl: '',
       birthdayMonth: 1,
       birthdayDay: 1,
       colorId: '',
@@ -187,28 +312,111 @@ export async function verifyInviteAndJoinRoom(user: User, rawCode: string): Prom
       updatedAt: serverTimestamp(),
     });
     batch.set(joinedRef, {
-      roomId,
-      roomName,
+      roomId: matchedRoomId,
+      roomName: matchedRoomName,
       joinedAt: serverTimestamp(),
     });
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `rooms/${roomId}/members/${user.uid}`);
+      handleFirestoreError(
+        error,
+        OperationType.CREATE,
+        `rooms/${matchedRoomId}/members/${user.uid}`,
+      );
     }
   } else {
     try {
       await setDoc(joinedRef, {
-        roomId,
-        roomName,
+        roomId: matchedRoomId,
+        roomName: matchedRoomName,
         joinedAt: serverTimestamp(),
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/joinedRooms/${roomId}`);
+      handleFirestoreError(
+        error,
+        OperationType.WRITE,
+        `users/${user.uid}/joinedRooms/${matchedRoomId}`,
+      );
     }
   }
 
-  return roomId;
+  return matchedRoomId;
+}
+
+export async function getRoomInviteCode(roomId: string): Promise<{
+  roomId: string;
+  roomName: string;
+  inviteCode: string;
+}> {
+  const path = `rooms/${roomId}`;
+  try {
+    const snap = await getDoc(doc(db, 'rooms', roomId));
+    if (!snap.exists()) {
+      throw new Error('달력 방 정보를 찾을 수 없습니다.');
+    }
+    const data = snap.data() as { name?: string; inviteCode?: string };
+    return {
+      roomId: snap.id,
+      roomName: data.name || DEFAULT_ROOM_NAME,
+      inviteCode: data.inviteCode || FIXED_INVITE_CODE,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('찾을 수 없습니다')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function ensureRoomInviteMetadata(
+  roomId: string,
+  uid: string,
+  roomData: { name: string; ownerId: string; inviteCode?: string },
+): Promise<void> {
+  const hasLegacyName = (LEGACY_ROOM_NAMES as readonly string[]).includes(roomData.name);
+  const nextName = hasLegacyName ? DEFAULT_ROOM_NAME : roomData.name || DEFAULT_ROOM_NAME;
+  const nextCode = roomData.inviteCode || FIXED_INVITE_CODE;
+
+  if (hasLegacyName) {
+    await updateDoc(doc(db, 'users', uid, 'joinedRooms', roomId), {
+      roomName: DEFAULT_ROOM_NAME,
+      joinedAt: serverTimestamp(),
+    }).catch(() => undefined);
+  }
+
+  if (roomData.ownerId !== uid) {
+    return;
+  }
+
+  if (hasLegacyName || !roomData.inviteCode) {
+    await updateDoc(doc(db, 'rooms', roomId), {
+      name: nextName,
+      inviteCode: nextCode,
+      updatedAt: serverTimestamp(),
+    }).catch(() => undefined);
+  }
+
+  try {
+    const codeHash = await sha256Hex(nextCode);
+    const indexRef = doc(db, 'inviteCodes', codeHash);
+    const indexSnap = await getDoc(indexRef);
+    if (!indexSnap.exists()) {
+      await setDoc(indexRef, {
+        roomId,
+        roomName: nextName,
+        ownerId: uid,
+        createdAt: serverTimestamp(),
+      });
+    } else if (hasLegacyName && (indexSnap.data() as { ownerId?: string }).ownerId === uid) {
+      await updateDoc(indexRef, {
+        roomId,
+        roomName: nextName,
+      });
+    }
+  } catch {
+    // Best-effort metadata sync
+  }
 }
 
 export async function saveProfileWithColorTransaction(
@@ -217,6 +425,7 @@ export async function saveProfileWithColorTransaction(
   input: {
     nickname: string;
     avatarFileId: string;
+    avatarDataUrl: string;
     birthdayMonth: number;
     birthdayDay: number;
     colorHex: string;
@@ -234,6 +443,15 @@ export async function saveProfileWithColorTransaction(
     !VALIDATION.COLOR_ID_PATTERN.test(colorId)
   ) {
     throw new Error('올바른 상징색을 선택해 주세요.');
+  }
+
+  const avatarDataUrl = input.avatarDataUrl.trim();
+  if (
+    avatarDataUrl &&
+    (avatarDataUrl.length > VALIDATION.AVATAR_DATA_URL_MAX ||
+      !/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(avatarDataUrl))
+  ) {
+    throw new Error('프로필 이미지는 80KB 이하의 사진만 저장할 수 있습니다.');
   }
 
   const birthdayMonth = Math.min(12, Math.max(1, Math.trunc(input.birthdayMonth)));
@@ -314,6 +532,7 @@ export async function saveProfileWithColorTransaction(
       tx.update(memberRef, {
         nickname,
         avatarFileId,
+        avatarDataUrl,
         birthdayMonth,
         birthdayDay,
         colorId,
@@ -497,6 +716,59 @@ export async function toggleDayReaction(
   }
 }
 
+interface TrackedStoryItem {
+  id: string;
+  expiresAtMs: number;
+}
+
+function readTrackedStories(roomId: string): TrackedStoryItem[] {
+  try {
+    const raw = localStorage.getItem(`${STORY_QUEUE_PREFIX}${roomId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is TrackedStoryItem =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as TrackedStoryItem).id === 'string' &&
+        typeof (item as TrackedStoryItem).expiresAtMs === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeTrackedStories(roomId: string, items: TrackedStoryItem[]): void {
+  try {
+    localStorage.setItem(`${STORY_QUEUE_PREFIX}${roomId}`, JSON.stringify(items));
+    const roomsRaw = localStorage.getItem(TRACKED_ROOMS_STORAGE_KEY);
+    const roomIds = roomsRaw ? (JSON.parse(roomsRaw) as string[]) : [];
+    if (!roomIds.includes(roomId)) {
+      localStorage.setItem(TRACKED_ROOMS_STORAGE_KEY, JSON.stringify([...roomIds, roomId]));
+    }
+  } catch {
+    // Ignore localStorage quota errors
+  }
+}
+
+export function trackActiveStoriesForCleanup(
+  roomId: string,
+  stories: Array<{ id: string; createdAtMs: number }>,
+): void {
+  if (!roomId || stories.length === 0) return;
+  const existing = readTrackedStories(roomId);
+  const map = new Map<string, number>();
+  for (const item of existing) {
+    map.set(item.id, item.expiresAtMs);
+  }
+  for (const s of stories) {
+    map.set(s.id, s.createdAtMs + STORY_TTL_MS);
+  }
+  const merged = Array.from(map.entries()).map(([id, expiresAtMs]) => ({ id, expiresAtMs }));
+  writeTrackedStories(roomId, merged);
+}
+
 export async function uploadMemberStory(
   roomId: string,
   uid: string,
@@ -526,8 +798,7 @@ export async function uploadMemberStory(
     handleFirestoreError(error, OperationType.CREATE, `rooms/${roomId}/stories/${storyRef.id}`);
   }
 
-  // Register on server for 24h scheduled cleanup
-  await apiRegisterStory(roomId, storyRef.id).catch(() => undefined);
+  trackActiveStoriesForCleanup(roomId, [{ id: storyRef.id, createdAtMs: Date.now() }]);
   return storyRef.id;
 }
 
@@ -554,43 +825,49 @@ export async function deleteMemberStory(roomId: string, storyId: string): Promis
   const storyRef = doc(db, 'rooms', roomId, 'stories', storyId);
   try {
     await deleteDoc(storyRef);
-    await apiAckDeletedStory(roomId, storyId).catch(() => undefined);
+    const remaining = readTrackedStories(roomId).filter((item) => item.id !== storyId);
+    writeTrackedStories(roomId, remaining);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `rooms/${roomId}/stories/${storyId}`);
   }
 }
 
 export async function purgeExpiredStoriesInRoom(roomId: string): Promise<void> {
-  try {
-    const expiredIds = await apiCleanupRoomStories(roomId);
-    for (const storyId of expiredIds) {
+  const now = Date.now();
+  const tracked = readTrackedStories(roomId);
+  if (tracked.length === 0) return;
+
+  const stillPending: TrackedStoryItem[] = [];
+  for (const item of tracked) {
+    if (now >= item.expiresAtMs) {
       try {
-        await deleteDoc(doc(db, 'rooms', roomId, 'stories', storyId));
-        await apiAckDeletedStory(roomId, storyId).catch(() => undefined);
+        await deleteDoc(doc(db, 'rooms', roomId, 'stories', item.id));
       } catch {
-        // Ignore if already deleted or not expired on server clock yet
+        // Keep only if it wasn't expired yet on server clock
+        if (now < item.expiresAtMs + 60_000) {
+          stillPending.push(item);
+        }
       }
+    } else {
+      stillPending.push(item);
     }
-  } catch {
-    // Best-effort cleanup trigger
   }
+  writeTrackedStories(roomId, stillPending);
 }
 
 export async function purgeExpiredStoriesOnAppConnect(): Promise<void> {
   try {
-    const byRoom = await apiGlobalCleanupStories();
-    for (const [roomId, storyIds] of Object.entries(byRoom)) {
-      for (const storyId of storyIds) {
-        try {
-          await deleteDoc(doc(db, 'rooms', roomId, 'stories', storyId));
-          await apiAckDeletedStory(roomId, storyId).catch(() => undefined);
-        } catch {
-          // Ignore if already deleted
-        }
+    const raw = localStorage.getItem(TRACKED_ROOMS_STORAGE_KEY);
+    if (!raw) return;
+    const roomIds = JSON.parse(raw) as unknown;
+    if (!Array.isArray(roomIds)) return;
+    for (const id of roomIds) {
+      if (typeof id === 'string' && VALIDATION.ID_PATTERN.test(id)) {
+        await purgeExpiredStoriesInRoom(id);
       }
     }
   } catch {
-    // Best-effort global cleanup trigger
+    // Best-effort cleanup
   }
 }
 
@@ -715,5 +992,3 @@ export async function openOnceDailyFortune(
     handleFirestoreError(error, OperationType.WRITE, `users/${uid}/fortunes/${dateStr}`);
   }
 }
-
-

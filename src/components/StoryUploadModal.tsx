@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { ImagePlus, Upload, X } from 'lucide-react';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import { compressStoryPhotoUnder700KB } from '../lib/imageCompress';
 import { uploadMemberStory } from '../lib/roomService';
 import type { RoomMember } from '../lib/types';
@@ -35,7 +36,7 @@ export function StoryUploadModal({ roomId, currentMember, onClose }: StoryUpload
       setCompressedDataUrl(result.dataUrl);
       setCompressedSizeKB(result.sizeKB);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '이미지 압축에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '이미지 압축에 실패했습니다.'));
       setCompressedDataUrl(null);
     } finally {
       setCompressing(false);
@@ -56,7 +57,7 @@ export function StoryUploadModal({ roomId, currentMember, onClose }: StoryUpload
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '스토리 업로드에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '스토리 업로드에 실패했습니다.'));
     } finally {
       setUploading(false);
     }

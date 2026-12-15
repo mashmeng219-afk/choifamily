@@ -9,14 +9,17 @@ export interface RoomDoc {
   id: string;
   name: string;
   ownerId: string;
+  inviteCode: string;
 }
 
 export interface RoomMember {
   uid: string;
   roomId: string;
+  inviteCode?: string;
   role: 'owner' | 'member';
   nickname: string;
   avatarFileId: string;
+  avatarDataUrl?: string;
   birthdayMonth: number;
   birthdayDay: number;
   colorId: string;

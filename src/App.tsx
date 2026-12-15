@@ -4,6 +4,7 @@ import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import { AuthScreen } from './components/AuthScreen';
 import { CalendarWorkspace } from './components/CalendarWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { RoomEntryScreen } from './components/RoomEntryScreen';
 import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
 import { purgeExpiredStoriesOnAppConnect, syncUserProfile } from './lib/roomService';
@@ -104,6 +105,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AppContent />
+      <OfflineIndicator />
     </ErrorBoundary>
   );
 }

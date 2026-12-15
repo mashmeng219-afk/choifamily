@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, X } from 'lucide-react';
 import { getKstTodayStr } from '../lib/dateKst';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import { DAILY_FORTUNES } from '../lib/fortuneData';
 import { getTodayFortuneRecord, openOnceDailyFortune } from '../lib/roomService';
 import type { DailyFortuneRecord } from '../lib/types';
@@ -103,7 +104,7 @@ export function PollackFortuneModal({ uid, onClose }: PollackFortuneModalProps) 
       setShowPaper(true);
     } catch (err) {
       setIsSwinging(false);
-      setError(err instanceof Error ? err.message : '운세를 여는 중 문제가 발생했습니다.');
+      setError(toKoreanErrorMessage(err, '운세를 여는 중 문제가 발생했습니다.'));
     }
   }
 

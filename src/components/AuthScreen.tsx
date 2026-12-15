@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import { Lock, Users } from 'lucide-react';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import { auth, googleProvider } from '../lib/firebase';
 import { SaekdongStrip } from './SaekdongStrip';
 import { WavePattern } from './WavePattern';
@@ -19,12 +20,7 @@ export function AuthScreen({ pendingInviteCode }: AuthScreenProps) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '로그인 중 오류가 발생했습니다.';
-      if (msg.includes('popup-closed-by-user')) {
-        setError('로그인 창이 닫혔습니다. 다시 시도해 주세요.');
-      } else {
-        setError('Google 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
-      }
+      setError(toKoreanErrorMessage(err, 'Google 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setLoading(false);
     }
@@ -90,7 +86,7 @@ export function AuthScreen({ pendingInviteCode }: AuthScreenProps) {
             <div className="w-full mt-8 pt-5 border-t border-[#CFDDF0] flex items-center justify-center gap-5 text-[11px] text-[#5B6E8C]">
               <span className="inline-flex items-center gap-1">
                 <Lock className="w-3 h-3" />
-                서버 코드 검증
+                초대 코드 보안
               </span>
               <span className="inline-flex items-center gap-1">
                 <Users className="w-3 h-3" />

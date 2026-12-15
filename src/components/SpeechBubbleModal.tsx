@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Trash2, X, Youtube } from 'lucide-react';
 import { BUBBLE_EMOJIS, VALIDATION } from '../lib/constants';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import { deleteMemberBubble, saveMemberBubble } from '../lib/roomService';
 import type { MemberBubble } from '../lib/types';
 import { extractYoutubeVideoId } from '../lib/youtube';
@@ -53,7 +54,7 @@ export function SpeechBubbleModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '말풍선 저장에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '말풍선 저장에 실패했습니다.'));
     } finally {
       setSaving(false);
     }
@@ -66,7 +67,7 @@ export function SpeechBubbleModal({
       await deleteMemberBubble(roomId, uid);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '말풍선 삭제에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '말풍선 삭제에 실패했습니다.'));
     } finally {
       setSaving(false);
     }

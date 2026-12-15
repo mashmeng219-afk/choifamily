@@ -57,6 +57,10 @@ service cloud.firestore {
       return hex is string && hex.size() == 7 && hex.matches('^#[0-9A-Fa-f]{6}$');
     }
 
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 24 && code.matches('^[A-Z0-9]+$');
+    }
+
     function isValidEmoji(e) {
       return e is string && e in ['heart', 'smile', 'party', 'thumbsup', 'star', 'coffee'];
     }
@@ -82,35 +86,54 @@ service cloud.firestore {
         && data.joinedAt == request.time;
     }
 
+    function isValidInviteCodeIndex(data) {
+      return data.keys().hasAll(['roomId', 'roomName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['roomId', 'roomName', 'ownerId', 'createdAt'])
+        && isValidId(data.roomId)
+        && data.roomName is string && data.roomName.size() >= 1 && data.roomName.size() <= 40
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
     function isValidRoom(data) {
-      return data.keys().hasAll(['name', 'ownerId', 'joinKeyHash', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'ownerId', 'joinKeyHash', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['name', 'ownerId', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerId', 'inviteCode', 'joinKeyHash', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
         && isValidId(data.ownerId)
-        && data.joinKeyHash is bytes && data.joinKeyHash.size() == 32
+        && isValidInviteCode(data.inviteCode)
+        && (!('joinKeyHash' in data) || (data.joinKeyHash is bytes && data.joinKeyHash.size() == 32))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
 
     function isValidRoomMember(data, roomId, memberId) {
       return data.keys().hasAll([
-          'uid', 'roomId', 'joinKey', 'role', 'nickname', 'avatarFileId',
+          'uid', 'roomId', 'role', 'nickname',
           'birthdayMonth', 'birthdayDay', 'colorId', 'colorHex',
           'profileCompleted', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'roomId', 'joinKey', 'role', 'nickname', 'avatarFileId',
-          'birthdayMonth', 'birthdayDay', 'colorId', 'colorHex',
-          'profileCompleted', 'createdAt', 'updatedAt'
+          'uid', 'roomId', 'inviteCode', 'joinKey', 'role', 'nickname',
+          'avatarFileId', 'avatarDataUrl', 'birthdayMonth', 'birthdayDay',
+          'colorId', 'colorHex', 'profileCompleted', 'createdAt', 'updatedAt'
         ])
         && data.uid == memberId
         && isValidId(data.uid)
         && data.roomId == roomId
         && isValidId(data.roomId)
-        && data.joinKey is string && data.joinKey.size() >= 16 && data.joinKey.size() <= 128
+        && (!('inviteCode' in data) || isValidInviteCode(data.inviteCode))
+        && (!('joinKey' in data) || (data.joinKey is string && data.joinKey.size() >= 16 && data.joinKey.size() <= 128))
         && data.role is string && data.role in ['owner', 'member']
         && data.nickname is string && data.nickname.size() <= 24
-        && data.avatarFileId is string && data.avatarFileId.size() <= 128
+        && (!('avatarFileId' in data) || (data.avatarFileId is string && data.avatarFileId.size() <= 128))
+        && (!('avatarDataUrl' in data) || (
+          data.avatarDataUrl is string
+          && data.avatarDataUrl.size() <= 102400
+          && (
+            data.avatarDataUrl == ''
+            || (data.avatarDataUrl.size() >= 32 && data.avatarDataUrl.matches('^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$'))
+          )
+        ))
         && data.birthdayMonth is int && data.birthdayMonth >= 1 && data.birthdayMonth <= 12
         && data.birthdayDay is int && data.birthdayDay >= 1 && data.birthdayDay <= 31
         && data.profileCompleted is bool
@@ -281,7 +304,29 @@ service cloud.firestore {
       }
     }
 
-    // 2. Shared Calendar Rooms (strictly member-only)
+    // 2. Hashed Invite Code Lookup (get-only, listing strictly forbidden)
+    match /inviteCodes/{codeHash} {
+      allow get: if isVerified() && isValidId(codeHash);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(codeHash)
+        && isValidInviteCodeIndex(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
+        && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)/members/$(request.auth.uid));
+      allow update: if isVerified()
+        && isValidId(codeHash)
+        && isValidInviteCodeIndex(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['roomId', 'roomName']);
+      allow delete: if false;
+    }
+
+    // 3. Shared Calendar Rooms (strictly member-only)
     match /rooms/{roomId} {
       allow get: if isValidId(roomId) && isRoomMember(roomId);
       allow list: if false;
@@ -296,12 +341,17 @@ service cloud.firestore {
         && isValidRoom(incoming())
         && isRoomOwner(roomId)
         && incoming().ownerId == existing().ownerId
-        && incoming().joinKeyHash == existing().joinKeyHash
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+        && (!('inviteCode' in existing()) || incoming().inviteCode == existing().inviteCode)
+        && (!('joinKeyHash' in existing()) || incoming().joinKeyHash == existing().joinKeyHash)
+        && (
+          ('joinKeyHash' in existing())
+          || !('joinKeyHash' in incoming())
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'inviteCode', 'updatedAt']);
       allow delete: if false;
 
-      // Room Members (joinKey validated via SHA-256 against room.joinKeyHash)
+      // Room Members (join validated directly against room.inviteCode in Firestore rules)
       match /members/{memberId} {
         allow get: if isValidId(roomId) && isValidId(memberId)
           && (isOwner(memberId) || isRoomMember(roomId));
@@ -313,11 +363,18 @@ service cloud.firestore {
           && isValidRoomMember(incoming(), roomId, memberId)
           && incoming().uid == request.auth.uid
           && incoming().createdAt == request.time
+          && ('inviteCode' in incoming())
+          && isValidInviteCode(incoming().inviteCode)
           && (
             (incoming().role == 'owner' && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid)
             || incoming().role == 'member'
           )
-          && hashing.sha256(incoming().joinKey) == getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.joinKeyHash;
+          && (
+            ('inviteCode' in getAfter(/databases/$(database)/documents/rooms/$(roomId)).data
+              && incoming().inviteCode == getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.inviteCode)
+            || (!('inviteCode' in getAfter(/databases/$(database)/documents/rooms/$(roomId)).data)
+              && incoming().inviteCode == '0116')
+          );
         allow update: if isVerified()
           && isValidId(roomId)
           && isValidId(memberId)
@@ -326,9 +383,16 @@ service cloud.firestore {
           && isValidRoomMember(incoming(), roomId, memberId)
           && incoming().uid == existing().uid
           && incoming().roomId == existing().roomId
-          && incoming().joinKey == existing().joinKey
           && incoming().role == existing().role
           && incoming().createdAt == existing().createdAt
+          && (
+            ('inviteCode' in existing() && 'inviteCode' in incoming() && incoming().inviteCode == existing().inviteCode)
+            || (!('inviteCode' in existing()) && !('inviteCode' in incoming()))
+          )
+          && (
+            ('joinKey' in existing() && 'joinKey' in incoming() && incoming().joinKey == existing().joinKey)
+            || (!('joinKey' in existing()) && !('joinKey' in incoming()))
+          )
           && (
             incoming().profileCompleted == false
             || getAfter(/databases/$(database)/documents/rooms/$(roomId)/colorClaims/$(incoming().colorId)).data.uid == request.auth.uid
@@ -339,7 +403,7 @@ service cloud.firestore {
             || !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/colorClaims/$(existing().colorId))
           )
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'nickname', 'avatarFileId', 'birthdayMonth', 'birthdayDay',
+            'nickname', 'avatarFileId', 'avatarDataUrl', 'birthdayMonth', 'birthdayDay',
             'colorId', 'colorHex', 'profileCompleted', 'updatedAt'
           ]);
         allow delete: if false;

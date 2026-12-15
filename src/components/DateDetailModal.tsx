@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Cake, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { REACTION_EMOJIS, VALIDATION, type ReactionEmojiKey } from '../lib/constants';
 import { formatKoreanDateDetail } from '../lib/dateKst';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import {
   createCalendarEvent,
   createDayMemo,
@@ -104,7 +105,7 @@ export function DateDetailModal({
       setEventDesc('');
       setShowAddForm(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '일정 추가에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '일정 추가에 실패했습니다.'));
     } finally {
       setSavingEvent(false);
     }
@@ -137,7 +138,7 @@ export function DateDetailModal({
       );
       setEditingEventId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '일정 수정에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '일정 수정에 실패했습니다.'));
     } finally {
       setSavingEvent(false);
     }
@@ -149,7 +150,7 @@ export function DateDetailModal({
       await deleteCalendarEvent(roomId, eventId);
       setConfirmDeleteEventId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '일정 삭제에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '일정 삭제에 실패했습니다.'));
     }
   };
 
@@ -169,7 +170,7 @@ export function DateDetailModal({
       );
       setMemoContent('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '메모 저장에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '메모 저장에 실패했습니다.'));
     } finally {
       setSavingMemo(false);
     }
@@ -189,7 +190,7 @@ export function DateDetailModal({
       );
       setEditingMemoId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '메모 수정에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '메모 수정에 실패했습니다.'));
     } finally {
       setSavingMemo(false);
     }
@@ -201,7 +202,7 @@ export function DateDetailModal({
       await deleteDayMemo(roomId, memoId);
       setConfirmDeleteMemoId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '메모 삭제에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '메모 삭제에 실패했습니다.'));
     }
   };
 
@@ -210,7 +211,7 @@ export function DateDetailModal({
     try {
       await toggleDayReaction(roomId, currentMember.uid, dateStr, emojiKey, mine);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '반응 업데이트에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '반응 업데이트에 실패했습니다.'));
     }
   };
 

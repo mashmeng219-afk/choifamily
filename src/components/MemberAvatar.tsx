@@ -1,15 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Cake, Plus } from 'lucide-react';
-import { apiFetchAvatarObjectUrl } from '../lib/api';
 import { getContrastTextColor } from '../lib/colorUtils';
-
-const avatarBlobCache = new Map<string, string>();
 
 export type StoryRingStatus = 'none' | 'unseen' | 'seen';
 
 interface MemberAvatarProps {
-  roomId: string;
-  avatarFileId: string;
+  avatarDataUrl?: string;
   nickname: string;
   colorHex: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
@@ -28,8 +23,7 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
 };
 
 export function MemberAvatar({
-  roomId,
-  avatarFileId,
+  avatarDataUrl,
   nickname,
   colorHex,
   size = 'md',
@@ -39,53 +33,11 @@ export function MemberAvatar({
   showAddStoryButton = false,
   onAddStoryClick,
 }: MemberAvatarProps) {
-  const [imageUrl, setImageUrl] = useState<string | null>(previewUrl);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (previewUrl) {
-      setImageUrl(previewUrl);
-      setFailed(false);
-      return;
-    }
-    if (!avatarFileId || !roomId) {
-      setImageUrl(null);
-      setFailed(false);
-      return;
-    }
-
-    const cacheKey = `${roomId}:${avatarFileId}`;
-    const cached = avatarBlobCache.get(cacheKey);
-    if (cached) {
-      setImageUrl(cached);
-      setFailed(false);
-      return;
-    }
-
-    let cancelled = false;
-    apiFetchAvatarObjectUrl(roomId, avatarFileId)
-      .then((objectUrl) => {
-        if (!cancelled) {
-          avatarBlobCache.set(cacheKey, objectUrl);
-          setImageUrl(objectUrl);
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFailed(true);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [roomId, avatarFileId, previewUrl]);
-
   const safeColor = colorHex || '#2E67A3';
   const contrastTextColor = getContrastTextColor(safeColor);
   const initial = (nickname || '멤버').trim().charAt(0);
-  const hasPhoto = Boolean(imageUrl && !failed);
+  const resolvedSrc = previewUrl || avatarDataUrl || '';
+  const hasPhoto = Boolean(resolvedSrc);
 
   const avatarCore = (
     <div
@@ -101,11 +53,9 @@ export function MemberAvatar({
     >
       {hasPhoto ? (
         <img
-          src={imageUrl!}
+          src={resolvedSrc}
           alt={`${nickname || '멤버'} 프로필 이미지`}
-          referrerPolicy="no-referrer"
           className="w-full h-full object-cover"
-          onError={() => setFailed(true)}
         />
       ) : (
         <span>{initial}</span>

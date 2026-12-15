@@ -7,9 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
-  serverTimestamp,
   Timestamp,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 import { AnimatePresence } from 'motion/react';
@@ -27,11 +25,15 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import { apiFetchHolidaysForYear } from '../lib/api';
-import { REACTION_EMOJIS } from '../lib/constants';
+import { DEFAULT_ROOM_NAME, FIXED_INVITE_CODE, REACTION_EMOJIS } from '../lib/constants';
 import { getKstNowParts, getKstTodayStr, getMonthGrid, getMonthRangeBounds } from '../lib/dateKst';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { purgeExpiredStoriesInRoom } from '../lib/roomService';
+import { fetchKoreanHolidaysForYear } from '../lib/holidays';
+import {
+  ensureRoomInviteMetadata,
+  purgeExpiredStoriesInRoom,
+  trackActiveStoriesForCleanup,
+} from '../lib/roomService';
 import type {
   CalendarEvent,
   DayMemo,
@@ -48,6 +50,7 @@ import { InviteModal } from './InviteModal';
 import { MemberAvatar, type StoryRingStatus } from './MemberAvatar';
 import { PollackFortuneModal } from './PollackFortuneModal';
 import { ProfileSetupModal } from './ProfileSetupModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { SaekdongStrip } from './SaekdongStrip';
 import { SpeechBubbleModal } from './SpeechBubbleModal';
 import { StoryUploadModal } from './StoryUploadModal';
@@ -141,21 +144,14 @@ export function CalendarWorkspace({
       doc(db, 'rooms', roomId),
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as { name: string; ownerId: string };
-          const legacyNames = ['우리 달력', '우리달력', '공유 달력'];
-          if (legacyNames.includes(data.name)) {
-            if (data.ownerId === user.uid) {
-              void updateDoc(doc(db, 'rooms', roomId), {
-                name: '선장혜제나',
-                updatedAt: serverTimestamp(),
-              }).catch(() => undefined);
-            }
-            void updateDoc(doc(db, 'users', user.uid, 'joinedRooms', roomId), {
-              roomName: '선장혜제나',
-              joinedAt: serverTimestamp(),
-            }).catch(() => undefined);
-          }
-          setRoomDoc({ id: snap.id, name: data.name, ownerId: data.ownerId });
+          const data = snap.data() as { name: string; ownerId: string; inviteCode?: string };
+          void ensureRoomInviteMetadata(roomId, user.uid, data);
+          setRoomDoc({
+            id: snap.id,
+            name: data.name || DEFAULT_ROOM_NAME,
+            ownerId: data.ownerId,
+            inviteCode: data.inviteCode || FIXED_INVITE_CODE,
+          });
         }
       },
       (error) => handleFirestoreError(error, OperationType.GET, roomPath),
@@ -263,6 +259,7 @@ export function CalendarWorkspace({
           };
         });
         setStories(list);
+        trackActiveStoriesForCleanup(roomId, list);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, storiesPath),
     );
@@ -343,7 +340,7 @@ export function CalendarWorkspace({
     const years = Array.from(new Set(cells.map((c) => c.year)));
     let cancelled = false;
 
-    Promise.all(years.map((y) => apiFetchHolidaysForYear(y))).then((results) => {
+    Promise.all(years.map((y) => fetchKoreanHolidaysForYear(y))).then((results) => {
       if (cancelled) return;
       const map = new Map<string, KoreanHoliday[]>();
       for (const list of results) {
@@ -618,8 +615,7 @@ export function CalendarWorkspace({
                       }
                     >
                       <MemberAvatar
-                        roomId={roomId}
-                        avatarFileId={member.avatarFileId}
+                        avatarDataUrl={member.avatarDataUrl}
                         nickname={member.nickname}
                         colorHex={member.colorHex}
                         size="sm"
@@ -708,6 +704,7 @@ export function CalendarWorkspace({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <PWAInstallButton variant="light" />
                 <button
                   type="button"
                   onClick={goToToday}
@@ -980,7 +977,7 @@ export function CalendarWorkspace({
       {showInviteModal && (
         <InviteModal
           roomId={roomId}
-          initialInviteCode={initialInviteCode}
+          initialInviteCode={initialInviteCode || roomDoc?.inviteCode || null}
           onClose={() => setShowInviteModal(false)}
         />
       )}
@@ -1011,8 +1008,7 @@ export function CalendarWorkspace({
               </div>
               <div className="flex justify-center mb-3">
                 <MemberAvatar
-                  roomId={roomId}
-                  avatarFileId={inspectedMember.avatarFileId}
+                  avatarDataUrl={inspectedMember.avatarDataUrl}
                   nickname={inspectedMember.nickname}
                   colorHex={inspectedMember.colorHex}
                   size="lg"
@@ -1060,8 +1056,7 @@ export function CalendarWorkspace({
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <MemberAvatar
-                    roomId={roomId}
-                    avatarFileId={inspectedBubble.member.avatarFileId}
+                    avatarDataUrl={inspectedBubble.member.avatarDataUrl}
                     nickname={inspectedBubble.member.nickname}
                     colorHex={inspectedBubble.member.colorHex}
                     size="xs"

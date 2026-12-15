@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { signOut, type User } from 'firebase/auth';
 import { ArrowRight, LogOut, Plus } from 'lucide-react';
+import { DEFAULT_ROOM_NAME } from '../lib/constants';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import { auth } from '../lib/firebase';
 import { createRoomAndJoin, verifyInviteAndJoinRoom } from '../lib/roomService';
 import type { JoinedRoomSummary } from '../lib/types';
+import { PWAInstallButton } from './PWAInstallButton';
 import { SaekdongStrip } from './SaekdongStrip';
 import { WavePattern } from './WavePattern';
 
@@ -22,7 +25,7 @@ export function RoomEntryScreen({
 }: RoomEntryScreenProps) {
   const [tab, setTab] = useState<'join' | 'create'>('join');
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
-  const [roomName, setRoomName] = useState('선장혜제나');
+  const [roomName, setRoomName] = useState(DEFAULT_ROOM_NAME);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +41,7 @@ export function RoomEntryScreen({
       const roomId = await verifyInviteAndJoinRoom(user, inviteCode);
       onEnterRoom(roomId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '입장에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '입장에 실패했습니다.'));
     } finally {
       setSubmitting(false);
     }
@@ -56,7 +59,7 @@ export function RoomEntryScreen({
       const result = await createRoomAndJoin(user, roomName);
       onEnterRoom(result.roomId, result.inviteCode);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '방 생성에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '방 생성에 실패했습니다.'));
     } finally {
       setSubmitting(false);
     }
@@ -72,16 +75,19 @@ export function RoomEntryScreen({
       />
 
       {/* Minimal top user bar */}
-      <header className="relative z-10 w-full max-w-md mx-auto px-5 pt-3 flex items-center justify-between text-xs text-[#C5D5EE]">
-        <span className="truncate max-w-[200px]">{user.displayName || user.email}</span>
-        <button
-          type="button"
-          onClick={() => void signOut(auth)}
-          className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded-xl hover:bg-white/10 text-[#C5D5EE] hover:text-white transition-colors cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>로그아웃</span>
-        </button>
+      <header className="relative z-10 w-full max-w-md mx-auto px-5 pt-3 flex items-center justify-between text-xs text-[#C5D5EE] gap-2">
+        <span className="truncate max-w-[160px]">{user.displayName || user.email}</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <PWAInstallButton variant="dark" />
+          <button
+            type="button"
+            onClick={() => void signOut(auth)}
+            className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded-xl hover:bg-white/10 text-[#C5D5EE] hover:text-white transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>로그아웃</span>
+          </button>
+        </div>
       </header>
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 pb-10 pt-2 gap-4">

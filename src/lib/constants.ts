@@ -31,9 +31,14 @@ export const REACTION_EMOJIS: readonly ReactionEmojiOption[] = [
   { key: 'coffee', symbol: '☕', label: '여유' },
 ] as const;
 
+export const FIXED_INVITE_CODE = '0116';
+export const DEFAULT_ROOM_NAME = '선장혜제나';
+export const LEGACY_ROOM_NAMES = ['우리 달력', '우리달력', '공유 달력'] as const;
+
 // Validation constants synchronized with firebase-blueprint.json & firestore.rules
 export const VALIDATION = {
   ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
+  INVITE_CODE_PATTERN: /^[A-Z0-9]{4,24}$/,
   DATE_PATTERN: /^\d{4}-\d{2}-\d{2}$/,
   TIME_PATTERN: /^(\d{2}:\d{2})?$/,
   COLOR_ID_PATTERN: /^[0-9A-F]{6}$/,
@@ -44,6 +49,7 @@ export const VALIDATION = {
   EVENT_DESC_MAX: 500,
   MEMO_MAX: 400,
   BUBBLE_TEXT_MAX: 30,
+  AVATAR_DATA_URL_MAX: 102400,
   STORY_DATA_URL_MAX: 716800,
 } as const;
 

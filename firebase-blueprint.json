@@ -23,18 +23,31 @@
       },
       "required": ["roomId", "roomName", "joinedAt"]
     },
+    "InviteCodeIndex": {
+      "title": "InviteCodeIndex",
+      "description": "O(1) hashed invite code lookup index allowing verified users with the code to locate the room without listing rooms.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomName", "ownerId", "createdAt"]
+    },
     "Room": {
       "title": "Room",
-      "description": "Shared calendar room accessible only by verified members.",
+      "description": "Shared calendar room accessible only by verified members. Stores fixed invite code (0116) readable by members.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 40 },
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9]+$" },
         "joinKeyHash": { "type": "string", "format": "byte" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["name", "ownerId", "joinKeyHash", "createdAt", "updatedAt"]
+      "required": ["name", "ownerId", "inviteCode", "createdAt", "updatedAt"]
     },
     "RoomMember": {
       "title": "RoomMember",
@@ -43,10 +56,12 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
         "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9]+$" },
         "joinKey": { "type": "string", "minLength": 16, "maxLength": 128 },
         "role": { "type": "string", "enum": ["owner", "member"] },
         "nickname": { "type": "string", "maxLength": 24 },
         "avatarFileId": { "type": "string", "maxLength": 128 },
+        "avatarDataUrl": { "type": "string", "maxLength": 102400 },
         "birthdayMonth": { "type": "integer" },
         "birthdayDay": { "type": "integer" },
         "colorId": { "type": "string", "maxLength": 6 },
@@ -58,10 +73,8 @@
       "required": [
         "uid",
         "roomId",
-        "joinKey",
         "role",
         "nickname",
-        "avatarFileId",
         "birthdayMonth",
         "birthdayDay",
         "colorId",
@@ -215,13 +228,17 @@
       "schema": { "$ref": "#/entities/DailyFortune" },
       "description": "User's immutable once-per-day fortune record keyed by Asia/Seoul YYYY-MM-DD."
     },
+    "/inviteCodes/{codeHash}": {
+      "schema": { "$ref": "#/entities/InviteCodeIndex" },
+      "description": "Direct-get-only hashed invite code index for static client room entry."
+    },
     "/rooms/{roomId}": {
       "schema": { "$ref": "#/entities/Room" },
-      "description": "Room metadata and SHA-256 joinKeyHash. Readable only by room members."
+      "description": "Room metadata and inviteCode (0116). Readable only by room members."
     },
     "/rooms/{roomId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/RoomMember" },
-      "description": "Room member profiles. Creation requires valid joinKey matching room joinKeyHash."
+      "description": "Room member profiles. Creation requires inviteCode matching room document inviteCode."
     },
     "/rooms/{roomId}/colorClaims/{colorId}": {
       "schema": { "$ref": "#/entities/ColorClaim" },

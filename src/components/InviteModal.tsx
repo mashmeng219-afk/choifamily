@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Link2, X } from 'lucide-react';
-import { apiGetRoomInvite } from '../lib/api';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
+import { getRoomInviteCode } from '../lib/roomService';
 import { SaekdongStrip } from './SaekdongStrip';
 
 interface InviteModalProps {
@@ -16,10 +17,15 @@ export function InviteModal({ roomId, initialInviteCode = null, onClose }: Invit
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
 
   useEffect(() => {
-    if (initialInviteCode) return;
+    if (initialInviteCode) {
+      setInviteCode(initialInviteCode);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
-    apiGetRoomInvite(roomId)
+    setError(null);
+    getRoomInviteCode(roomId)
       .then((data) => {
         if (!cancelled) {
           setInviteCode(data.inviteCode);
@@ -28,7 +34,7 @@ export function InviteModal({ roomId, initialInviteCode = null, onClose }: Invit
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : '초대 정보를 불러오지 못했습니다.');
+          setError(toKoreanErrorMessage(err, '초대 코드를 불러오지 못했습니다.'));
           setLoading(false);
         }
       });

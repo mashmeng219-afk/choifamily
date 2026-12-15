@@ -64,3 +64,26 @@ export async function compressStoryPhotoUnder700KB(
 
   throw new Error('이미지를 700KB 이하로 압축하지 못했습니다. 다른 사진을 선택해 주세요.');
 }
+
+const MAX_AVATAR_DATA_URL_BYTES = 80 * 1024; // 80KB compact avatar stored in Firestore
+
+export async function compressAvatarUnder80KB(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('사진 파일(PNG, JPG, WebP)만 선택할 수 있습니다.');
+  }
+
+  const img = await loadImageFromFile(file);
+  const dimensionSteps = [256, 200, 160, 128];
+  const qualitySteps = [0.85, 0.72, 0.58, 0.45];
+
+  for (const dim of dimensionSteps) {
+    for (const q of qualitySteps) {
+      const dataUrl = renderScaledDataUrl(img, dim, 'image/jpeg', q);
+      if (dataUrl.length <= MAX_AVATAR_DATA_URL_BYTES) {
+        return dataUrl;
+      }
+    }
+  }
+
+  throw new Error('프로필 이미지를 80KB 이하로 줄이지 못했습니다. 다른 사진을 선택해 주세요.');
+}

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
 import { SaekdongStrip } from './SaekdongStrip';
 
 interface Props {
@@ -17,18 +18,10 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    let readable = '예기치 않은 오류가 발생했습니다.';
-    try {
-      const parsed = JSON.parse(error.message) as { error?: string };
-      if (parsed.error) {
-        readable = `권한 또는 데이터 동기화 오류: ${parsed.error}`;
-      }
-    } catch {
-      if (error.message) {
-        readable = error.message;
-      }
-    }
-    return { hasError: true, message: readable };
+    return {
+      hasError: true,
+      message: toKoreanErrorMessage(error, '예기치 않은 오류가 발생했습니다.'),
+    };
   }
 
   public componentDidCatch(error: Error, info: ErrorInfo): void {

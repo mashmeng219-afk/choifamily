@@ -182,8 +182,7 @@ export function StoryViewerModal({
         <div className="absolute top-6 left-0 right-0 z-20 px-3.5 py-2 flex items-center justify-between gap-3 bg-gradient-to-b from-black/70 via-black/35 to-transparent">
           <div className="flex items-center gap-2.5 min-w-0">
             <MemberAvatar
-              roomId={roomId}
-              avatarFileId={currentGroup.member.avatarFileId}
+              avatarDataUrl={currentGroup.member.avatarDataUrl}
               nickname={currentGroup.member.nickname}
               colorHex={currentGroup.member.colorHex}
               size="xs"

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AlertCircle, Camera, Check, Lock, Palette, X } from 'lucide-react';
-import { apiUploadAvatar } from '../lib/api';
 import {
   findDistinctStarterHex,
   findSimilarUsedColor,
@@ -9,6 +8,8 @@ import {
   type UsedColorEntry,
 } from '../lib/colorUtils';
 import { QUICK_COLOR_SWATCHES, VALIDATION } from '../lib/constants';
+import { toKoreanErrorMessage } from '../lib/errorMessages';
+import { compressAvatarUnder80KB } from '../lib/imageCompress';
 import { saveProfileWithColorTransaction } from '../lib/roomService';
 import type { RoomMember } from '../lib/types';
 import { MemberAvatar } from './MemberAvatar';
@@ -60,7 +61,8 @@ export function ProfileSetupModal({
     currentMember?.birthdayMonth || 1,
   );
   const [birthdayDay, setBirthdayDay] = useState<number>(currentMember?.birthdayDay || 1);
-  const [avatarFileId, setAvatarFileId] = useState(currentMember?.avatarFileId || '');
+  const [avatarFileId] = useState(currentMember?.avatarFileId || '');
+  const [avatarDataUrl, setAvatarDataUrl] = useState(currentMember?.avatarDataUrl || '');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const [selectedColorHex, setSelectedColorHex] = useState(() => {
@@ -104,20 +106,19 @@ export function ProfileSetupModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 2 * 1024 * 1024) {
-      setError('프로필 이미지는 2MB 이하 파일만 업로드할 수 있습니다.');
+    if (!file.type.startsWith('image/')) {
+      setError('사진 파일(PNG, JPG, WebP)만 선택할 수 있습니다.');
       return;
     }
 
-    const localPreview = URL.createObjectURL(file);
-    setPreviewUrl(localPreview);
     setUploading(true);
     setError(null);
     try {
-      const fileId = await apiUploadAvatar(roomId, file);
-      setAvatarFileId(fileId);
+      const compressedDataUrl = await compressAvatarUnder80KB(file);
+      setAvatarDataUrl(compressedDataUrl);
+      setPreviewUrl(compressedDataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '프로필 이미지를 처리하는 중 오류가 발생했습니다.'));
       setPreviewUrl(null);
     } finally {
       setUploading(false);
@@ -157,13 +158,14 @@ export function ProfileSetupModal({
       await saveProfileWithColorTransaction(roomId, uid, {
         nickname,
         avatarFileId,
+        avatarDataUrl,
         birthdayMonth,
         birthdayDay,
         colorHex: selectedColorHex,
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '프로필 저장에 실패했습니다.');
+      setError(toKoreanErrorMessage(err, '프로필 저장에 실패했습니다.'));
     } finally {
       setSaving(false);
     }
@@ -219,8 +221,7 @@ export function ProfileSetupModal({
             {/* Avatar Preview & Upload */}
             <div className="flex flex-col items-center gap-2.5 py-2">
               <MemberAvatar
-                roomId={roomId}
-                avatarFileId={avatarFileId}
+                avatarDataUrl={avatarDataUrl}
                 nickname={nickname || '나'}
                 colorHex={selectedColorHex}
                 size="lg"
